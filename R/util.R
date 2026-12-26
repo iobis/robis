@@ -122,7 +122,9 @@ get_dwc_fields <- function(url) {
 }
 
 fast_unnest <- function(dt, fields, column) {
-  dt[, unlist(get(column), recursive = FALSE), by = mget(fields)]
+  tables <- dt[[column]]
+  rows <- rep(seq_along(tables), vapply(tables, NROW, integer(1)))
+  cbind(dt[rows, fields, with = FALSE], data.table::rbindlist(tables, use.names = TRUE))
 }
 
 get_extension_cols = function(extension) {
@@ -143,7 +145,10 @@ clean_extension_table <- function(df, extension) {
     df <- df %>%
       select(where(~!all(is.na(.x))))
     missing_cols <- setdiff(cols, names(df))
-    df[missing_cols] <- as.character(NA)
+    df[missing_cols] <- list(rep(NA_character_, nrow(df)))
+    if (!"level" %in% names(df)) {
+      df$level <- rep(NA_integer_, nrow(df))
+    }
     df %>%
       select(all_of(c(cols, "level")))
   } else {
