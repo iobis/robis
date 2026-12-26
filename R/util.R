@@ -182,16 +182,35 @@ unnest_extension <- function(df, extension, fields = "id") {
   }
 }
 
-#' Generate a citation from metadata elements.
+#' Generate citations for OBIS datasets.
 #'
-#' @usage generate_citation(title, published, url, contacts)
-#' @param title the dataset title.
-#' @param published the dataset published date.
-#' @param url the dataset url.
-#' @param contacts the dataset contacts as a dataframe.
-#' @return A citation string.
+#' Pass the result of [dataset()] or a vector of OBIS dataset identifiers
+#' to use the publisher's citation. If it is missing, a citation is built
+#' from the dataset metadata, using creators, contacts and metadata providers.
+#' To customize a citation, supply all four arguments.
+#'
+#' @param title A data frame returned by [dataset()], a character vector of
+#'   OBIS dataset identifiers, or the title for a custom citation.
+#' @param published The publication date for a custom citation.
+#' @param url The dataset URL for a custom citation.
+#' @param contacts A data frame of contacts for a custom citation.
+#' @return One citation per dataset, in input order. Missing citations with
+#'   insufficient metadata are returned as \code{NA}.
+#' @examples
+#' \dontrun{
+#' surveys <- dataset(scientificname = "Tellinidae")
+#' generate_citation(surveys)
+#' generate_citation(surveys$id[1])
+#' }
 #' @export
-generate_citation <- function(title, published, url, contacts) {
+generate_citation <- function(title, published = NULL, url = NULL, contacts = NULL) {
+  if (is.null(published) && is.null(url) && is.null(contacts)) {
+    return(dataset_citations(title))
+  }
+  if (is.null(published) || is.null(url) || is.null(contacts)) {
+    stop("Provide title, published, url and contacts for a custom citation.")
+  }
+
   title <- gsub("\\.$", "", title)
   published <- substr(published, 1, 10)
   url <- url
@@ -206,6 +225,42 @@ generate_citation <- function(title, published, url, contacts) {
     paste0(collapse = ", ")
   names_list <- gsub("\\.$", "", names_list)
   glue("{names_list}. {title}. Published {published}. {url}.")
+}
+
+dataset_citations <- function(x) {
+  if (is.character(x)) {
+    if (!length(x)) return(character())
+    ids <- tolower(x)
+    if (anyNA(ids) || !all(grepl("^[a-f0-9]{8}-([a-f0-9]{4}-){3}[a-f0-9]{12}$", ids))) {
+      stop("Expected OBIS dataset identifiers or the result of dataset().")
+    }
+    x <- dataset(datasetid = unique(ids))
+    if (is.null(x)) stop("Could not retrieve dataset metadata.")
+    index <- match(ids, x[["id"]])
+    if (anyNA(index)) stop("Dataset not found: ", paste(unique(ids[is.na(index)]), collapse = ", "))
+    x <- x[index, , drop = FALSE]
+  }
+
+  if (!is.data.frame(x)) stop("Expected the result of dataset() or dataset identifiers.")
+  if (!nrow(x)) return(character())
+  citations <- as.character(x[["citation"]])
+  if (!length(citations)) citations <- rep(NA_character_, nrow(x))
+  citations[!nzchar(trimws(citations))] <- NA_character_
+
+  for (i in which(is.na(citations))) {
+    people <- x[["contacts"]][[i]]
+    if (!is.data.frame(people) || !all(c("surname", "givenname", "organization") %in% names(people))) next
+    if ("type" %in% names(people)) {
+      people <- people[people$type %in% c("creator", "contact", "metadataProvider"), , drop = FALSE]
+    }
+    people$surname[!nzchar(trimws(people$surname))] <- NA_character_
+    people$organization[!nzchar(trimws(people$organization))] <- NA_character_
+    people <- people[!is.na(people$surname) | !is.na(people$organization), , drop = FALSE]
+    fields <- c(x[["title"]][i], x[["published"]][i], x[["url"]][i])
+    if (!nrow(people) || length(fields) != 3 || anyNA(fields) || any(!nzchar(trimws(fields)))) next
+    citations[i] <- generate_citation(x$title[i], x$published[i], x$url[i], people)
+  }
+  citations
 }
 
 #' @keywords internal

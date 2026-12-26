@@ -2,22 +2,34 @@
 % Please edit documentation in R/util.R
 \name{generate_citation}
 \alias{generate_citation}
-\title{Generate a citation from metadata elements.}
+\title{Generate citations for OBIS datasets.}
 \usage{
-generate_citation(title, published, url, contacts)
+generate_citation(title, published = NULL, url = NULL, contacts = NULL)
 }
 \arguments{
-\item{title}{the dataset title.}
+\item{title}{A data frame returned by \code{\link[=dataset]{dataset()}}, a character vector of
+OBIS dataset identifiers, or the title for a custom citation.}
 
-\item{published}{the dataset published date.}
+\item{published}{The publication date for a custom citation.}
 
-\item{url}{the dataset url.}
+\item{url}{The dataset URL for a custom citation.}
 
-\item{contacts}{the dataset contacts as a dataframe.}
+\item{contacts}{A data frame of contacts for a custom citation.}
 }
 \value{
-A citation string.
+One citation per dataset, in input order. Missing citations with
+insufficient metadata are returned as \code{NA}.
 }
 \description{
-Generate a citation from metadata elements.
+Pass the result of \code{\link[=dataset]{dataset()}} or a vector of OBIS dataset identifiers
+to use the publisher's citation. If it is missing, a citation is built
+from the dataset metadata, using creators, contacts and metadata providers.
+To customize a citation, supply all four arguments.
+}
+\examples{
+\dontrun{
+surveys <- dataset(scientificname = "Tellinidae")
+generate_citation(surveys)
+generate_citation(surveys$id[1])
+}
 }
